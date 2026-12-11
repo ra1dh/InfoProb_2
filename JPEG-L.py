@@ -85,8 +85,11 @@ for i_plane in range(0,3):
 # -------------------------- Students work on DC components ---------------------------------
 
 # 1. Define the alphabet of categories actually present
+
 alphabet_cat_DC = list(range(16))  # Categories 0 to 15
+#alphabet_cat_DC=sorted(set(list_image_cat_DC))
 print("Maximum DC category:", max(list_image_cat_DC))
+
 
 # 2. Calculate the frequency/probability of each category
 [dicoAlphabet_DC, nbr_chr_DC] = hj.dict_freq_numbers(
