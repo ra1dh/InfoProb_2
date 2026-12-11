@@ -12,12 +12,12 @@ from PIL import Image as im
 import jpeg_functions as fc 
 import huffman_functions as hj 
 # Quantization matrix 
-Q =10; # quality  factor of JPEG in %
+Q =50; # quality  factor of JPEG in %
 
 Q_matrix = fc.quantization_matrix(Q) # Quantization matrix 
   
 # Open the image (obtain an RGB image)
-image_origin = im.open("ISAE_Logo_SEIS_clr.PNG")  
+image_origin = im.open("ISAE_Logo_SEIS_Ground_2.PNG")  
 image_origin_eval = np.array(image_origin)
 
 # Transform into YCrBR 
@@ -42,8 +42,7 @@ bits_per_pixel=np.zeros( 3 )
 # ---------------------------------------------------------------
 #                          Compression 
 #  --------------------------------------------------------------
-#initial
-total_DC_bits = 0 
+
 for i_plane in range(0,3): 
     
     # Select a plane  Y, Cb, or Cr 
@@ -82,85 +81,41 @@ for i_plane in range(0,3):
     list_image_cat_DC = np.ndarray.tolist(image_DC_DPCM_cat)  # create a list of DC components
     
     
-# -------------------------- Students work on DC components ---------------------------------
-
-# 1. Define the alphabet of categories actually present
-
-alphabet_cat_DC = list(range(16))  # Categories 0 to 15
-#alphabet_cat_DC=sorted(set(list_image_cat_DC))
-print("Maximum DC category:", max(list_image_cat_DC))
-
-
-# 2. Calculate the frequency/probability of each category
-[dicoAlphabet_DC, nbr_chr_DC] = hj.dict_freq_numbers(
-    list_image_cat_DC,
-    alphabet_cat_DC
-)
-
-# 3. Build the Huffman tree
-huff_tree_DC = hj.build_huffman_tree(dicoAlphabet_DC)
-
-# 4. Generate the Huffman encoding dictionary
-codebook_DC = hj.generate_code(huff_tree_DC)
-
-# Handle the special case of only one category
-if len(codebook_DC) == 1:
-    codebook_DC = {alphabet_cat_DC[0]: '0'}
-
-# 5. Compress the DC categories
-compressed_DC = hj.compress(list_image_cat_DC, codebook_DC)
-
-# 6. Build the decoding dictionary
-decoding_dict_DC = hj.build_decoding_dict(codebook_DC)
-
-# 7. Decompress the Huffman bitstream
-decompressed_cat_DC = hj.decompress(
-    compressed_DC,
-    decoding_dict_DC
-)
-
-# DC compressed bits = Huffman categories + amplitude codes
-DC_bits = len(compressed_DC) + sum(
-    len(str(a)) for a in image_DC_DPCM_amp
-)
-
-# First DC coefficient is transmitted separately (int32 here)
-DC_bits += 32
-
-total_DC_bits += DC_bits
-original_bits = n_row * n_col * 24
-
-CR_DC = original_bits / total_DC_bits
-
-print("Total DC compressed bits:", total_DC_bits)
-print("DC-only compression ratio:", CR_DC)
-
-# ---------------------------------------------------------------------------------------------
-print("DC categories:", list_image_cat_DC[:20])
-print("DC Huffman codebook:", codebook_DC)
-print("Original number of categories:", len(list_image_cat_DC))
-print("Compressed DC Huffman bits:", len(compressed_DC))
-print("Decompressed categories:", decompressed_cat_DC[:20])
-
-print("DC decompression correct:",
-      list_image_cat_DC == decompressed_cat_DC)
+    # --------------------------Students work on DC components --------------------------------- 
+    # Compress with Huffman 
+    # Decompress with Huffman 
+    # decompressed_cat_DC should be the output of your Huffman decompressor 
+    dico_DC, _ = hj.dict_freq_numbers(list_image_cat_DC, alphabet_cat)
+    code_DC = hj.generate_code(hj.build_huffman_tree(dico_DC))
+    bits_DC = hj.compress(list_image_cat_DC, code_DC)
+    decompressed_cat_DC = hj.decompress(bits_DC, hj.build_decoding_dict(code_DC))
+    
+   
     # ---------------------------------------------------------------------------------------------
     
-    # ---- AC components processing    
+    # ---- AC components processing  
+    AC_coeff = image_AC[:, i_plane] 
+    [AC_coeff_rl, AC_coeff_amp] = fc.RLE(AC_coeff)
+    list_image_rl_AC = np.ndarray.tolist(AC_coeff_rl)  
     # RLE coding over AC components  
-AC_coeff = image_AC[:,i_plane] 
-[AC_coeff_rl, AC_coeff_amp]= fc.RLE(AC_coeff)
-list_image_rl_AC = np.ndarray.tolist(AC_coeff_rl)
+    AC_coeff = image_AC[:,i_plane] 
+    [AC_coeff_rl, AC_coeff_amp]= fc.RLE(AC_coeff)
+    list_image_rl_AC = np.ndarray.tolist(AC_coeff_rl)
     
     # --------------------------Students work on AC components ---------------------------------
     # Compress with Huffman 
     # Decompress with Huffman 
     # Rdecompressed_cat_AC should be the output of your Huffman decompressor 
-decompressed_cat_AC = list_image_rl_AC  
-    
+     
+    dico_AC, _ = hj.dict_freq_numbers_2(list_image_rl_AC, alphabet_cat)
+    code_AC = hj.generate_code_2(hj.build_huffman_tree(dico_AC))
+    bits_AC = hj.compress_2(list_image_rl_AC, code_AC)
+    decompressed_cat_AC = [list(x) for x in hj.decompress(bits_AC, hj.build_decoding_dict(code_AC))]
    
     # --------------------------------Students work on the nb_bit/ pixel ---------------------
- 
+    amp_bits_DC = sum(len(a) for a in image_DC_DPCM_amp)
+    amp_bits_AC = sum(len(a) for a in AC_coeff_amp.values())
+    bits_per_pixel[i_plane] = (16 + len(bits_DC) + amp_bits_DC + len(bits_AC) + amp_bits_AC) / (n_row * n_col)
      
     
 # ---------------------------------------------------------------
@@ -168,21 +123,21 @@ decompressed_cat_AC = list_image_rl_AC
 #  --------------------------------------------------------------
     # ---- DC components processing  
     # Map the  categories and amplitudes DC components back into values  
-decompressed_cat_DC = np.array(decompressed_cat_DC) 
-image_DC_DPCM_rec = (fc.cat_ampl_to_DC_vect(decompressed_cat_DC,image_DC_DPCM_amp)) 
+    decompressed_cat_DC = np.array(decompressed_cat_DC) 
+    image_DC_DPCM_rec = (fc.cat_ampl_to_DC_vect(decompressed_cat_DC,image_DC_DPCM_amp)) 
     
-# DPCM decoding of DC components 
-image_DC_rec[0,i_plane]=image_DC_0
-for i_block in range(1,N_blocks):
-    image_DC_rec[i_block,i_plane]= image_DC_rec[i_block-1,i_plane] + image_DC_DPCM_rec[i_block-1]
+    # DPCM decoding of DC components 
+    image_DC_rec[0,i_plane]=image_DC_0
+    for i_block in range(1,N_blocks):
+        image_DC_rec[i_block,i_plane]= image_DC_rec[i_block-1,i_plane] + image_DC_DPCM_rec[i_block-1]
         
     # ---- AC components processing      
     # Map AC components back into their original values  
-decompressed_cat_AC = np.array(decompressed_cat_AC)  
-image_AC_rec[:,i_plane] =  fc.RLE_inv(decompressed_cat_AC,AC_coeff_amp)
+    decompressed_cat_AC = np.array(decompressed_cat_AC)  
+    image_AC_rec[:,i_plane] =  fc.RLE_inv(decompressed_cat_AC,AC_coeff_amp)
 
-for i_row in range(0,n_row,8): 
-    for j_col in range(0,n_col,8):
+    for i_row in range(0,n_row,8): 
+        for j_col in range(0,n_col,8):
             
             block_number = (np.round(i_row/8*(n_row/8)+ j_col/8 )).astype(np.int32)  
 
@@ -207,21 +162,6 @@ image_ycbcr_rec = im.fromarray(image_plane_rec,'YCbCr')
 
 # Convert back to RGB
 image_rec =  image_ycbcr_rec.convert('RGB')
-#added
-# Compare reconstructed image with original cropped image
-original_crop = image_origin.crop((624, 644, 704, 724))
-
-original_array = np.array(original_crop)
-reconstructed_array = np.array(image_rec)
-
-print("Images exactly identical:",
-      np.array_equal(original_array, reconstructed_array))
-
-# Mean Squared Error
-MSE = np.mean((original_array.astype(float) -
-               reconstructed_array.astype(float))**2)
-
-print("MSE:", MSE)
 
 # Plot the image 
 pyplot.imshow(image_rec) 
