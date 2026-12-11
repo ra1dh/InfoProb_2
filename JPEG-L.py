@@ -12,7 +12,7 @@ from PIL import Image as im
 import jpeg_functions as fc 
 import huffman_functions as hj 
 # Quantization matrix 
-Q =50; # quality  factor of JPEG in %
+Q =10; # quality  factor of JPEG in %
 
 Q_matrix = fc.quantization_matrix(Q) # Quantization matrix 
   
@@ -42,7 +42,8 @@ bits_per_pixel=np.zeros( 3 )
 # ---------------------------------------------------------------
 #                          Compression 
 #  --------------------------------------------------------------
-
+#initial
+total_DC_bits = 0 
 for i_plane in range(0,3): 
     
     # Select a plane  Y, Cb, or Cr 
@@ -84,7 +85,8 @@ for i_plane in range(0,3):
 # -------------------------- Students work on DC components ---------------------------------
 
 # 1. Define the alphabet of categories actually present
-alphabet_cat_DC = sorted(set(list_image_cat_DC))
+alphabet_cat_DC = list(range(16))  # Categories 0 to 15
+print("Maximum DC category:", max(list_image_cat_DC))
 
 # 2. Calculate the frequency/probability of each category
 [dicoAlphabet_DC, nbr_chr_DC] = hj.dict_freq_numbers(
@@ -113,6 +115,22 @@ decompressed_cat_DC = hj.decompress(
     compressed_DC,
     decoding_dict_DC
 )
+
+# DC compressed bits = Huffman categories + amplitude codes
+DC_bits = len(compressed_DC) + sum(
+    len(str(a)) for a in image_DC_DPCM_amp
+)
+
+# First DC coefficient is transmitted separately (int32 here)
+DC_bits += 32
+
+total_DC_bits += DC_bits
+original_bits = n_row * n_col * 24
+
+CR_DC = original_bits / total_DC_bits
+
+print("Total DC compressed bits:", total_DC_bits)
+print("DC-only compression ratio:", CR_DC)
 
 # ---------------------------------------------------------------------------------------------
 print("DC categories:", list_image_cat_DC[:20])
@@ -186,6 +204,21 @@ image_ycbcr_rec = im.fromarray(image_plane_rec,'YCbCr')
 
 # Convert back to RGB
 image_rec =  image_ycbcr_rec.convert('RGB')
+#added
+# Compare reconstructed image with original cropped image
+original_crop = image_origin.crop((624, 644, 704, 724))
+
+original_array = np.array(original_crop)
+reconstructed_array = np.array(image_rec)
+
+print("Images exactly identical:",
+      np.array_equal(original_array, reconstructed_array))
+
+# Mean Squared Error
+MSE = np.mean((original_array.astype(float) -
+               reconstructed_array.astype(float))**2)
+
+print("MSE:", MSE)
 
 # Plot the image 
 pyplot.imshow(image_rec) 
